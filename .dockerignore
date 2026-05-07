@@ -1,0 +1,13 @@
+venv/
+__pycache__/
+*.pyc
+.git/
+.env
+logs/
+data/pgdata/
+docker/pgdata/
+*.db
+.pytest_cache/
+sonar-project.properties
+temp_restore.sql
+*.xlsx

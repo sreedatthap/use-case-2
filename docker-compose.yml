@@ -1,0 +1,119 @@
+services:
+
+  # ─── Infrastructure ────────────────────────────────────────────────────────
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: payment-postgres
+    environment:
+      POSTGRES_DB: payment_agent
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: agentpass
+    # Ports are NOT exposed directly for security and consolidation.
+    # Access via internal network or expose temporarily for debugging.
+    # ports:
+    #   - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agent -d payment_agent"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  nats:
+    image: nats:2.10-alpine
+    container_name: payment-nats
+    command: ["-js", "-m", "8222", "--store_dir", "/data"]
+    volumes:
+      - natsdata:/data
+    mem_limit: 64m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "4222"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  duckling:
+    image: rasa/duckling
+    container_name: payment-duckling
+    mem_limit: 256m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: payment-mailpit
+    environment:
+      MP_IMAP_BIND_ADDR: "0.0.0.0:1143"
+      MP_IMAP_AUTH: "admin:admin"
+    mem_limit: 32m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "1025"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Application ───────────────────────────────────────────────────────────
+
+  platform:
+    build: .
+    container_name: payment-platform
+    environment:
+      - POSTGRES_DSN=postgresql://agent:agentpass@postgres:5432/payment_agent
+      - POSTGRES_DSN_SYNC=postgresql+psycopg2://agent:agentpass@postgres:5432/payment_agent
+      - NATS_URL=nats://nats:4222
+      - DUCKLING_URL=http://duckling:8000
+      - SMTP_HOST=mailpit
+      - SMTP_PORT=1025
+      - IMAP_HOST=mailpit
+      - IMAP_PORT=1143
+      - IMAP_USER=admin
+      - IMAP_PASS=admin
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      duckling:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    mem_limit: 512m
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Gateway ───────────────────────────────────────────────────────────────
+
+  gateway:
+    image: nginx:alpine
+    container_name: payment-gateway
+    ports:
+      - "80:80"
+    volumes:
+      - ./docker/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      platform:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  natsdata:
