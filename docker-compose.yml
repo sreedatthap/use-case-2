@@ -9,10 +9,8 @@ services:
       POSTGRES_DB: payment_agent
       POSTGRES_USER: agent
       POSTGRES_PASSWORD: agentpass
-    # Ports are NOT exposed directly for security and consolidation.
-    # Access via internal network or expose temporarily for debugging.
-    # ports:
-    #   - "5432:5432"
+    ports:
+      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql
@@ -28,6 +26,9 @@ services:
     image: nats:2.10-alpine
     container_name: payment-nats
     command: ["-js", "-m", "8222", "--store_dir", "/data"]
+    ports:
+      - "4222:4222"
+      - "8222:8222"
     volumes:
       - natsdata:/data
     mem_limit: 64m
@@ -41,10 +42,12 @@ services:
   duckling:
     image: rasa/duckling
     container_name: payment-duckling
+    ports:
+      - "8000:8000"
     mem_limit: 256m
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/"]
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/localhost/8000"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -55,6 +58,10 @@ services:
     environment:
       MP_IMAP_BIND_ADDR: "0.0.0.0:1143"
       MP_IMAP_AUTH: "admin:admin"
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+      - "1143:1143"
     mem_limit: 32m
     restart: unless-stopped
     healthcheck:

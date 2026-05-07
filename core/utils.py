@@ -80,18 +80,26 @@ def clean_body_text(body: str) -> str:
             break
 
         content = stripped.lstrip(">").strip()
-        if content:
-            clean_lines.append(content)
+        
+        # Aggressive garbage filtering for mock artifacts, bounced emails, and HTML noise
+        if not content:
+            continue
+            
+        lower_content = content.lower()
+        if any(garbage in lower_content for garbage in [
+            "@contextscope", "xmlns", "doctype html", "urn:schemas", 
+            "auto-reply", "undeliverable", "postmaster"
+        ]):
+            continue
+            
+        clean_lines.append(content)
 
     return " ".join(clean_lines)[:500]
 
 
 def extract_txn_id(subject: str) -> Optional[str]:
     """Extract transaction ID from subject line brackets, e.g. '[1234]'."""
-    match = re.search(r"\[(.*?)\]", subject)
+    match = re.search(r"\[(\d{5,10})\]", subject)
     if match:
-        content = match.group(1).strip()
-        if "+" in content:
-            content = content.split("+")[0].strip()
-        return content.split(".")[0]
+        return match.group(1).strip()
     return None

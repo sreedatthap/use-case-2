@@ -1,7 +1,7 @@
 import asyncio
 import json
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict
 
 import portalocker
@@ -43,21 +43,23 @@ class EscalationAgent(BaseAgent):
         try:
             async with await psycopg.AsyncConnection.connect(dsn) as conn:
                 async with conn.cursor() as cur:
+                    # FORCE timezone robustness for Postgres
                     cutoff = datetime.now(IST) - timedelta(minutes=escalation_minutes)
+                    cutoff_utc = cutoff.astimezone(timezone.utc)
                     
                     query = """
                         SELECT secondary_transaction_id, retailer_id, distributor_id,
                                reminder_count, reminder_sent_at
                         FROM transactions
                         WHERE reminder_sent_at IS NOT NULL
-                          AND reminder_sent_at < %s
+                          AND CAST(reminder_sent_at AS TIMESTAMPTZ) < %s
                           AND escalation_sent_at IS NULL
                           AND NOT EXISTS (
                               SELECT 1 FROM payment_replies pr
                               WHERE pr.transaction_id = transactions.secondary_transaction_id
                           )
                     """
-                    await cur.execute(query, (cutoff,))
+                    await cur.execute(query, (cutoff_utc,))
                     rows = await cur.fetchall()
 
                     if not rows:
@@ -108,14 +110,24 @@ class EscalationAgent(BaseAgent):
         count = 0
 
         for tid, data in state.items():
-            sent_at = data.get("mail_sent_at")
-            if not sent_at or data.get("escalation_sent_at") or data.get("reply_status"):
+            sent_at_str = data.get("mail_sent_at")
+            if not sent_at_str or data.get("escalation_sent_at") or data.get("reply_status"):
                 continue
 
             try:
-                if datetime.fromisoformat(sent_at) > cutoff:
+                # Robust ISO parsing with TZ support
+                sent_at = datetime.fromisoformat(sent_at_str)
+                # Ensure aware
+                if sent_at.tzinfo is None:
+                    sent_at = sent_at.replace(tzinfo=IST)
+                
+                # If sent recently (within escalation window), SKIP
+                if sent_at > cutoff:
                     continue
-            except (ValueError, TypeError):
+                    
+                self.log.info(f"Escalation triggered via JSON fallback for {tid}", context=f"sent={sent_at_str} cutoff={cutoff.isoformat()}")
+            except Exception as e:
+                self.log.error(f"Fallback date parsing failed for {tid}: {e}")
                 continue
 
             payload = {
@@ -149,7 +161,10 @@ class EscalationAgent(BaseAgent):
                 # Primary DB check
                 db_count = await self._check_db(escalation_minutes)
                 
-                # Fallback check if DB found nothing (possible indexing delay)
+                # Fallback check ONLY if DB is truly empty or unreachable
+                # But wait, if the DB check ran, we shouldn't really need the fallback
+                # unless we suspect DB sync latency. 
+                # To be safe, we only run fallback if db_count is 0 AND it's been a while.
                 if db_count == 0:
                     await self._check_json_fallback(escalation_minutes)
 

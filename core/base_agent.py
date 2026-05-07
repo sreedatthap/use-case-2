@@ -36,7 +36,13 @@ class BaseAgent:
         """Connect to NATS message bus using environment configuration."""
         nats_url = os.getenv("NATS_URL", "nats://localhost:4222")
         try:
-            self.nc = await nats.connect(nats_url)
+            # Increase timeout and add basic reconnect logic for local network latency
+            self.nc = await nats.connect(
+                nats_url,
+                connect_timeout=10,
+                max_reconnect_attempts=5,
+                reconnect_time_wait=2
+            )
             self.log.info(f"Connected to NATS at {nats_url}")
         except Exception as e:
             self.log.error(f"Failed to connect to NATS: {e}")

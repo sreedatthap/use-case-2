@@ -129,7 +129,6 @@ def run_bulk_dispatch(dispatch_list: list, did: str) -> int:
         )
         try:
             now_ts = datetime.now(IST).strftime("%Y%m%d%H%M%S")
-            tasks = []
             for row in dispatch_list:
                 tids = row["txn_ids"]
                 payload = {
@@ -139,8 +138,8 @@ def run_bulk_dispatch(dispatch_list: list, did: str) -> int:
                     "additional_transactions":  [str(t) for t in tids[1:]],
                     "dispatch_batch_id":        f"{tids[0]}_{now_ts}",
                 }
-                tasks.append(nc.publish("reminder.due", json.dumps(payload).encode()))
-            await asyncio.gather(*tasks)
+                # AWAIT sequentially to guarantee strict 1 -> N processing order
+                await nc.publish("reminder.due", json.dumps(payload).encode())
             await nc.flush()
             return len(dispatch_list)
         finally:
@@ -201,86 +200,11 @@ def cb_update_distributors():
 
 # ─── Styles ──────────────────────────────────────────────────────────────────
 def inject_styles():
-    st.markdown("""
-    <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
-    html, body, [class*="css"], .stMarkdown, button,
-    .stDataFrame, h1, h2, h3, h4, input, select,
-    [data-testid="stWidgetLabel"] p {
-        font-family: 'Inter', system-ui, sans-serif !important;
-    }
-
-    /* Core UI resets */
-    .block-container {
-        padding: 2rem 2.5rem !important;
-        max-width: 1440px !important;
-    }
-
-    /* Streamlit auto-theming adjustments (uses root CSS vars) */
-    h1 { font-size: 1.8rem !important; font-weight: 700 !important; letter-spacing: -.02em; }
-    h2, h3 { font-weight: 600 !important; }
-
-    /* Dark Mode specific */
-    @media (prefers-color-scheme: dark) {
-        .stApp { background-color: #0d1117 !important; }
-        h1 { color: #e6edf3 !important; }
-        h2, h3 { color: #c9d1d9 !important; }
-        [data-testid="stSidebar"] { background-color: #161b22 !important; border-right: 1px solid #21262d; }
-        .stTabs [data-baseweb="tab-list"] { gap: 2px; border-bottom: 1px solid #21262d; }
-        .stTabs [data-baseweb="tab"] { color: #8b949e; background: transparent; border: none; }
-        .stTabs [aria-selected="true"] { color: #58a6ff !important; border-bottom: 2px solid #58a6ff !important; }
-        [data-testid="stDataFrame"] { border: 1px solid #21262d; border-radius: 8px; overflow: hidden; }
-        .stButton > button { background: #21262d; border: 1px solid #30363d; color: #c9d1d9; }
-        .stButton > button:hover { background: #30363d; color: #e6edf3; }
-        .stButton > button[kind="primary"] { background: #238636; border-color: #2ea043; color: #fff; }
-        .stButton > button[kind="primary"]:hover { background: #2ea043; }
-        hr { border-color: #21262d !important; }
-        [data-testid="metric-container"] { background: #161b22; border: 1px solid #21262d; border-radius: 8px; }
-        .footer-note { color: #484f58; }
-    }
-
-    /* Light Mode specific */
-    @media (prefers-color-scheme: light) {
-        .stApp { background-color: #f6f8fa !important; }
-        h1 { color: #1F2328 !important; }
-        h2, h3 { color: #24292f !important; }
-        [data-testid="stSidebar"] { background-color: #ffffff !important; border-right: 1px solid #d0d7de; }
-        .stTabs [data-baseweb="tab-list"] { gap: 2px; border-bottom: 1px solid #d0d7de; }
-        .stTabs [data-baseweb="tab"] { color: #57606a; background: transparent; border: none; }
-        .stTabs [aria-selected="true"] { color: #0969da !important; border-bottom: 2px solid #0969da !important; }
-        [data-testid="stDataFrame"] { border: 1px solid #d0d7de; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-        .stButton > button { background: #f6f8fa; border: 1px solid #d0d7de; color: #24292f; }
-        .stButton > button:hover { background: #f3f4f6; color: #24292f; }
-        .stButton > button[kind="primary"] { background: #1f883d; border-color: rgba(27,31,36,0.15); color: #fff; }
-        .stButton > button[kind="primary"]:hover { background: #1a7f37; }
-        hr { border-color: #d0d7de !important; }
-        [data-testid="metric-container"] { background: #ffffff; border: 1px solid #d0d7de; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-        .footer-note { color: #6e7781; }
-    }
-
-    /* General rules */
-    .stTabs [data-baseweb="tab"] { padding: .45rem 1rem; font-size: .875rem; font-weight: 500; }
-    .stButton > button { border-radius: 6px; font-weight: 500; font-size: .875rem; padding: .4rem 1rem; transition: all .15s ease; }
-    hr { margin: 1.25rem 0 !important; }
-    [data-testid="metric-container"] { padding: .75rem 1rem; }
-    .footer-note { font-size:.7rem; text-align:right; margin-top:1.5rem; }
-
-    .live-badge {
-        display: inline-flex; align-items: center; gap: 6px;
-        background: rgba(63,185,80,.1); border: 1px solid rgba(63,185,80,.3);
-        border-radius: 20px; padding: 2px 10px;
-        font-size: .7rem; color: #3fb950; font-weight: 600;
-        text-transform: uppercase; letter-spacing: .05em;
-    }
-    .live-dot {
-        width: 6px; height: 6px; border-radius: 50%;
-        background: #3fb950; animation: pulse 1.5s infinite;
-    }
-    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
-    </style>
-    """, unsafe_allow_html=True)
-
+    css_path = os.path.join(os.path.dirname(__file__), "assets", "style.css")
+    if os.path.exists(css_path):
+        with open(css_path, "r", encoding="utf-8") as f:
+            css_content = f.read()
+        st.markdown(f"<style>\n{css_content}\n</style>", unsafe_allow_html=True)
 
 # ─── Sidebar ─────────────────────────────────────────────────────────────────
 def render_sidebar(cfg: dict):
@@ -294,20 +218,10 @@ def render_sidebar(cfg: dict):
         <style>
             @import url('https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700&display=swap');
             body { margin: 0; padding: 0; font-family: 'Inter', system-ui, sans-serif; overflow: hidden; background: transparent; }
-            .clock-card { border-radius: 8px; padding: 14px 16px; border-left: 3px solid #3fb950; }
-            @media (prefers-color-scheme: dark) {
-                .clock-card { background: rgba(22,27,34,0.9); border-top: 1px solid #21262d; border-right: 1px solid #21262d; border-bottom: 1px solid #21262d; }
-                .clock-label { color: #8b949e; }
-                .clock-time { color: #e6edf3; }
-            }
-            @media (prefers-color-scheme: light) {
-                .clock-card { background: #ffffff; border-top: 1px solid #d0d7de; border-right: 1px solid #d0d7de; border-bottom: 1px solid #d0d7de; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
-                .clock-label { color: #57606a; }
-                .clock-time { color: #24292f; }
-            }
-            .clock-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 4px; font-weight: 600; }
+            .clock-card { border-radius: 8px; padding: 14px 16px; border-left: 3px solid #3fb950; background: rgba(128,128,128,0.05); }
+            .clock-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; margin: 0 0 4px; font-weight: 600; opacity: 0.6; }
             .clock-time { font-size: 26px; font-weight: 700; margin: 0 0 2px; letter-spacing: -0.02em; }
-            .clock-date { color: #3fb950; font-size: 13px; font-weight: 500; margin: 0; }
+            .clock-date { color: #3fb950; font-size: 13px; font-weight: 600; margin: 0; opacity: 0.9; }
         </style>
         </head>
         <body>
@@ -394,13 +308,14 @@ def load_dataframe() -> tuple[pd.DataFrame, pd.DataFrame]:
             df[col] = None
 
     today        = datetime.now(IST)
-    target_iso   = (today - timedelta(days=45)).strftime("%Y-%m-%d")
-    target_dmy   = (today - timedelta(days=45)).strftime("%d/%m/%Y")
+    target_date  = (today - timedelta(days=30)).date()
 
-    tdf = df[
-        (df["transaction_date"] == target_iso) |
-        (df["transaction_date"] == target_dmy)
-    ].copy()
+    # ---- ROBUST LOGICAL DATE FIX ----
+    # Parse dates properly to support any format, then extract the .date() for safe tz-naive comparison
+    df["_parsed_date"] = pd.to_datetime(df["transaction_date"], dayfirst=True, errors="coerce").dt.date
+    
+    # Strict EXACT T-30 logic based purely on the physical system clock
+    tdf = df[df["_parsed_date"] == target_date].copy()
 
     return tdf, df
 
@@ -416,13 +331,13 @@ def _retailer_summary(dist_df: pd.DataFrame) -> pd.DataFrame:
                                      if v and str(v).lower() not in ("none", "nan")}
                                 ),
             "net_value":        "sum",
-            "mail_sent_at":     "first",
-            "replied_at":       "first",
+            "mail_sent_at":     "max",
+            "replied_at":       "max",
             "reply_content":    "first",
-            "promised_date":    "first",
+            "promised_date":    "max",
             "transaction_date": "first",
-            "mail_status":      "first",
-            "escalation_sent_at": "first",
+            "mail_status":      "max",
+            "escalation_sent_at": "max",
         })
         .reset_index()
     )
@@ -570,10 +485,11 @@ def render_incoming_feed(full_df: pd.DataFrame):
 def render_live_data(cfg):
     # ── Dates ──────────────────────────────────────────────────────────────
     today          = datetime.now(IST)
-    target_display = (today - timedelta(days=45)).strftime("%d/%m/%Y")
+    target_display = (today - timedelta(days=30)).strftime("%d/%m/%Y")
+    
     st.caption(
-        f"Target Date: **{target_display}** (T−45)  ·  "
-        f"As of **{today.strftime('%d %b %Y, %H:%M:%S')} IST**"
+        f"Target Date: **{target_display}** (T−30)  ·  "
+        f"System Time: **{today.strftime('%d %b %Y, %H:%M:%S')} IST**"
     )
 
     # ── Load Data ──────────────────────────────────────────────────────────
@@ -675,7 +591,7 @@ def main():
     # ── Footer ──────────────────────────────────────────────────────────────
     footer_html = """
     <div style="text-align: right; margin-top: 1.5rem; padding-right: 2.5rem;">
-        <span style="font-family: 'Inter', system-ui, sans-serif; font-size: 0.7rem; color: #6e7781;" id="footer-clock">
+        <span style="font-family: 'Inter', system-ui, sans-serif; font-size: 0.7rem; opacity: 0.6;" id="footer-clock">
             Auto-refreshing smoothly &middot; --:--:-- IST
         </span>
     </div>

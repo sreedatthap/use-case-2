@@ -2,17 +2,17 @@ from pathlib import Path
 
 import duckdb
 
-FIXTURE = Path("tests/fixtures/sample_transactions.xlsx")
+FIXTURE = Path("uploads/Secondary_Sales_UC-2.xlsx")
 REQUIRED_COLUMNS = [
     "distributor_id",
     "retailer_id",
     "sku_name",
-    "product_category_snapshot",
-    "secondary_transaction_id",
+    "sku_category",
+    "transaction_id",
     "transaction_date",
-    "secondary_gross_value",
-    "secondary_tax_amount",
-    "secondary_net_value",
+    "gross_amount",
+    "tax_amount",
+    "net_amount",
 ]
 
 
@@ -40,8 +40,8 @@ def test_no_null_transaction_ids():
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial;")
     rows = con.execute(
-        f"SELECT secondary_transaction_id FROM read_xlsx('{FIXTURE}') "
-        f"WHERE secondary_transaction_id IS NULL",
+        f"SELECT transaction_id FROM read_xlsx('{FIXTURE}') "
+        f"WHERE transaction_id IS NULL",
     ).fetchall()
     assert len(rows) == 0, "Found rows with NULL transaction IDs"
 
@@ -50,7 +50,7 @@ def test_numeric_values_are_positive():
     con = duckdb.connect()
     con.execute("INSTALL spatial; LOAD spatial;")
     rows = con.execute(
-        f"SELECT secondary_gross_value, secondary_net_value FROM read_xlsx('{FIXTURE}') "
-        f"WHERE secondary_gross_value < 0 OR secondary_net_value < 0",
+        f"SELECT gross_amount, net_amount FROM read_xlsx('{FIXTURE}') "
+        f"WHERE gross_amount < 0 OR net_amount < 0",
     ).fetchall()
     assert len(rows) == 0, "Found negative monetary values"

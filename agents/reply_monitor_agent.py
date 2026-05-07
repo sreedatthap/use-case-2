@@ -84,6 +84,12 @@ class ReplyMonitorAgent(BaseAgent):
 
                     # Decode Subject using utility
                     subject = decode_subject(msg.get("Subject", ""))
+                    
+                    # Ignore bounces and auto-replies
+                    subj_lower = subject.lower()
+                    if any(x in subj_lower for x in ["undeliverable", "returned", "failure", "out of office", "auto-reply", "rejected"]):
+                        continue
+                        
                     txn_id = extract_txn_id(subject)
                     
                     if not txn_id:

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import time
 from typing import Any, Dict, List, Tuple
 
 import portalocker
@@ -44,21 +45,46 @@ class StateWriteAgent(BaseAgent):
                 self.log.error("Batch write thread failed", context=str(e))
 
     def _apply_batch_to_json(self, updates: List[Tuple[str, Dict[str, Any]]]) -> None:
-        """Synchronous file-locked write to system_state.json."""
+        """Atomic synchronous write to system_state.json using a temporary file."""
+        tmp_path = f"{STATE_FILE}.tmp"
         try:
-            with open(STATE_FILE, "r+", encoding="utf-8") as f:
-                portalocker.lock(f, portalocker.LOCK_EX)
+            # 1. Read current state (Shared Lock)
+            with open(STATE_FILE, "r", encoding="utf-8") as f:
+                portalocker.lock(f, portalocker.LOCK_SH)
                 state = json.load(f)
-                for tid, fields in updates:
-                    if tid in state:
-                        state[tid].update(fields)
-                f.seek(0)
-                f.truncate()
-                json.dump(state, f, indent=2)
                 portalocker.unlock(f)
-            self.log.action("Batch write applied", context=f"{len(updates)} updates")
+
+            # 2. Apply updates in memory
+            for tid, fields in updates:
+                if tid in state:
+                    state[tid].update(fields)
+
+            # 3. Write to temporary file
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(state, f, indent=2)
+
         except Exception as e:
-            self.log.error("JSON write failed", context=str(e))
+            self.log.error(f"JSON data prep failed: {e}")
+            return
+
+        # 4. Atomic Rename with Retries (Robust for Windows file locks)
+        for attempt in range(5):
+            try:
+                os.replace(tmp_path, STATE_FILE)
+                self.log.action("Batch write applied (Atomic)", context=f"{len(updates)} updates")
+                return
+            except PermissionError:
+                # File is likely being read by the Dashboard
+                time.sleep(0.1)
+            except Exception as e:
+                self.log.error(f"JSON replace failed: {e}")
+                break
+                
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except Exception:
+                pass
 
     async def _ensure_transaction_exists(self, tid: str, db: psycopg.AsyncConnection) -> bool:
         """Ensure transaction exists in PostgreSQL. Insert from system_state.json if not."""

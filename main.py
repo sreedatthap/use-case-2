@@ -19,15 +19,8 @@ async def main():
     """Main entry point."""
     # Signal handling for graceful shutdown
     stop_event = asyncio.Event()
-    loop = asyncio.get_running_loop()
     
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        try:
-            loop.add_signal_handler(sig, stop_event.set)
-        except NotImplementedError:
-            # signal.add_signal_handler is not implemented on Windows
-            pass
-
+    # We use the Selector loop on Windows for Psycopg compatibility
     orchestrator = Orchestrator()
     try:
         # Start in a task
@@ -36,6 +29,8 @@ async def main():
         # Wait for stop event or task completion
         await stop_event.wait()
         print("\nShutdown signal received...")
+    except KeyboardInterrupt:
+        pass
     except Exception as e:
         print(f"Error during execution: {e}")
     finally:
@@ -43,4 +38,7 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main(), loop_factory=create_loop)
+    try:
+        asyncio.run(main(), loop_factory=create_loop)
+    except KeyboardInterrupt:
+        pass

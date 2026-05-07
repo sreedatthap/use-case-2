@@ -1,0 +1,128 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+/* =========================================
+   ENTERPRISE UI: COMPACT & HIGH-DENSITY 
+   ========================================= */
+
+/* Global Typography */
+html, body, [class*="css"], .stMarkdown, button,
+.stDataFrame, h1, h2, h3, h4, input, select,
+[data-testid="stWidgetLabel"] p {
+    font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+}
+
+/* Core Layout - Maximized Density */
+.block-container {
+    padding: 1.5rem 2rem !important;
+    max-width: 100% !important; /* Full width for enterprise dashboard */
+}
+
+/* Typography Scale Down */
+h1 { font-size: 1.5rem !important; font-weight: 700 !important; letter-spacing: -0.02em; padding-bottom: 0.25rem; margin-bottom: 0 !important; }
+h2 { font-size: 1.15rem !important; font-weight: 600 !important; margin-bottom: 0.25rem !important; }
+h3 { font-size: 1.05rem !important; font-weight: 600 !important; margin-bottom: 0.25rem !important; }
+
+p, .stMarkdown { font-size: 0.85rem !important; }
+
+/* Metrics Component - High Density */
+[data-testid="metric-container"] {
+    background-color: var(--secondary-background-color);
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.2));
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+}
+[data-testid="stMetricValue"] { 
+    font-size: 1.25rem !important; 
+    font-weight: 700 !important; 
+    letter-spacing: -0.02em;
+    line-height: 1.2 !important;
+}
+[data-testid="stMetricLabel"] { 
+    font-size: 0.7rem !important; 
+    font-weight: 600 !important;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    opacity: 0.8;
+    margin-bottom: 0 !important;
+}
+
+/* DataFrames - Compact Cells */
+[data-testid="stDataFrame"] {
+    border: 1px solid var(--border-color, rgba(128, 128, 128, 0.2));
+    border-radius: 6px;
+}
+[data-testid="stDataFrame"] table {
+    font-size: 0.8rem !important;
+}
+[data-testid="stDataFrame"] th {
+    padding: 0.25rem 0.5rem !important;
+    background-color: var(--secondary-background-color) !important;
+}
+[data-testid="stDataFrame"] td {
+    padding: 0.25rem 0.5rem !important;
+}
+
+/* Buttons - Visible & Standardized */
+.stButton > button { 
+    border-radius: 4px !important; 
+    min-height: 32px !important;
+    font-size: 0.85rem !important;
+    padding: 0 1rem !important;
+    border: 1px solid var(--primary-color) !important;
+    transition: all 0.2s ease;
+}
+.stButton > button:hover {
+    filter: brightness(0.95);
+}
+
+/* Checkboxes */
+[data-testid="stCheckbox"] {
+    font-size: 0.85rem !important;
+}
+
+/* Tabs - Compact & Minimal */
+.stTabs [data-baseweb="tab-list"] { 
+    gap: 4px; 
+    border-bottom: 1px solid var(--border-color, rgba(128, 128, 128, 0.2));
+}
+.stTabs [data-baseweb="tab"] { 
+    padding: 0.25rem 0.75rem; 
+    font-size: 0.8rem; 
+    font-weight: 600; 
+    border-radius: 4px 4px 0 0;
+    opacity: 0.7;
+    margin: 0;
+}
+.stTabs [aria-selected="true"] { 
+    color: var(--primary-color) !important; 
+    border-bottom: 2px solid var(--primary-color) !important; 
+    background-color: transparent !important;
+    opacity: 1;
+}
+
+/* Dividers */
+hr { margin: 1rem 0 !important; opacity: 0.15; border-color: var(--text-color) !important; }
+
+/* Status Badges */
+.live-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: rgba(16, 185, 129, 0.1); 
+    border: 1px solid rgba(16, 185, 129, 0.3);
+    border-radius: 12px; padding: 2px 8px;
+    font-size: 0.65rem; color: #10b981; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.05em;
+}
+.live-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: #10b981; animation: pulse 2s infinite cubic-bezier(0.4, 0, 0.6, 1);
+}
+@keyframes pulse { 0%, 100% {opacity: 1} 50% {opacity: 0.3} }
+
+/* Streamlit specific UI spacing cleanup */
+[data-testid="stVerticalBlock"] > [style*="flex-direction: column;"] > [data-testid="stVerticalBlock"] {
+    gap: 0.5rem !important;
+}
+[data-testid="stHorizontalBlock"] {
+    gap: 0.5rem !important;
+}

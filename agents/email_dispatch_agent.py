@@ -197,8 +197,7 @@ class EmailDispatchAgent(BaseAgent):
         async for msg in sub.messages:
             try:
                 payload = json.loads(msg.data)
-                task = asyncio.create_task(self.handle_reminder(payload))
-                self._active_tasks.add(task)
-                task.add_done_callback(self._active_tasks.discard)
+                # AWAIT sequentially to guarantee strict 1 -> N processing order
+                await self.handle_reminder(payload)
             except Exception as e:
                 self.log.error(f"Failed to process NATS message: {e}")

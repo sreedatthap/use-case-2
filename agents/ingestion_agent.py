@@ -8,17 +8,17 @@ import psycopg
 
 from core.base_agent import IST, BaseAgent
 
-DATASET_PATH = "uploads/Secondary_Sales_UC2.xlsx"
+DATASET_PATH = "uploads/Secondary_Sales_UC-2.xlsx"
 
 
 class IngestionAgent(BaseAgent):
-    """Single-source dataset ingestion agent - loads Secondary_Sales_UC2.xlsx on startup."""
+    """Single-source dataset ingestion agent - loads Secondary_Sales_UC-2.xlsx on startup."""
 
     def __init__(self):
         super().__init__("ingestion", "single-source dataset loader")
 
     async def load_dataset(self) -> None:
-        """Load ALL transactions from Secondary_Sales_UC2.xlsx and publish to NATS."""
+        """Load ALL transactions from Secondary_Sales_UC-2.xlsx and publish to NATS."""
         try:
             # Wait for Excel file to exist
             while not os.path.exists(DATASET_PATH):
@@ -27,28 +27,37 @@ class IngestionAgent(BaseAgent):
             
             self.log.info(f"Loading dataset from {DATASET_PATH}...")
             df = pd.read_excel(DATASET_PATH)
+            df = df.rename(columns={
+                'transaction_id': 'secondary_transaction_id',
+                'sku_category': 'product_category_snapshot',
+                'net_amount': 'secondary_net_value',
+                'gross_amount': 'secondary_gross_value',
+                'tax_amount': 'secondary_tax_amount'
+            })
 
             # Filter for valid transactions
             df = df[df["secondary_transaction_id"].notna()]
 
-            # Calculate target date: Today - 45 days for reference
             today = datetime.now(IST)
-            target_date = (today - timedelta(days=45)).strftime("%Y-%m-%d")
-            self.log.info(f"Target date (Today-45): {target_date}")
+            target_date = (today - timedelta(days=30)).strftime("%Y-%m-%d")
+            self.log.info(f"Target date (Today-30): {target_date}")
 
             self.log.info(f"Dataset loaded: {len(df)} total transactions")
 
             for _, row in df.iterrows():
                 entry = {
-                    "distributor_id": row["distributor_id"],
-                    "retailer_id": row["retailer_id"],
-                    "sku_name": row["sku_name"],
-                    "product_category_snapshot": row["product_category_snapshot"],
+                    "distributor_id": str(row["distributor_id"]),
+                    "retailer_id": str(row["retailer_id"]),
+                    "sku_id": str(row.get("sku_id", "")) if pd.notna(row.get("sku_id")) else None,
+                    "sku_name": str(row.get("sku_name", "")),
+                    "product_category_snapshot": str(row.get("product_category_snapshot", "")),
+                    "total_stocks": int(row.get("total_stocks", 0)) if pd.notna(row.get("total_stocks")) else 0,
+                    "unit_stock_cost": float(row.get("unit_stock_cost", 0.0)) if pd.notna(row.get("unit_stock_cost")) else 0.0,
                     "secondary_transaction_id": str(row["secondary_transaction_id"]),
                     "transaction_date": str(row["transaction_date"]),
-                    "secondary_net_value": float(row["secondary_net_value"]),
-                    "secondary_gross_value": float(row["secondary_gross_value"]),
-                    "secondary_tax_amount": float(row["secondary_tax_amount"]),
+                    "secondary_net_value": float(row["secondary_net_value"]) if pd.notna(row["secondary_net_value"]) else 0.0,
+                    "secondary_gross_value": float(row["secondary_gross_value"]) if pd.notna(row["secondary_gross_value"]) else 0.0,
+                    "secondary_tax_amount": float(row["secondary_tax_amount"]) if pd.notna(row["secondary_tax_amount"]) else 0.0,
                     "target_date": target_date,
                 }
                 if self.nc:

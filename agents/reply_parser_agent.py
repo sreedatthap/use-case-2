@@ -97,14 +97,30 @@ def parse_reply(text: str, received_at_str: str) -> Dict[str, Any]:
     if "date" not in res and "days" not in res:
         # Clean noise for dateparser
         clean_text = text.lower()
-        for noise in ["pay on", "payment on", "will pay on", "promise to pay on", "i will pay on"]:
+        noise_prefixes = [
+            "i will pay remaining amount on",
+            "i will pay remaining on",
+            "pat remaining on",
+            "pay remaining on",
+            "promise to pay on",
+            "will pay on",
+            "payment on",
+            "pay on",
+            "amount on",
+            "paid on",
+        ]
+        for noise in noise_prefixes:
             clean_text = clean_text.replace(noise, "")
+        
+        # Strip general "on " at the start if it remains
+        clean_text = re.sub(r"^\s*on\s+", "", clean_text)
         
         parsed_date = dateparser.parse(
             clean_text.strip(),
             settings={
                 "PREFER_DATES_FROM": "future",
-                "RELATIVE_BASE": datetime.fromisoformat(received_at_str).replace(tzinfo=None)
+                "RELATIVE_BASE": datetime.fromisoformat(received_at_str).replace(tzinfo=None),
+                "DATE_ORDER": "DMY", # Common in India/Europe
             }
         )
         if parsed_date:

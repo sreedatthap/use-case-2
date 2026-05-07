@@ -13,7 +13,7 @@ STATE_FILE = "data/system_state.json"
 CONFIG_FILE = "data/trigger_config.json"
 T45_CHECKPOINT_FILE = "data/checkpoints/t45_daily_checkpoint.json"
 TRIGGER_CHECKPOINT = "data/checkpoints/last_trigger.json"
-CHECK_INTERVAL = 15  # seconds
+CHECK_INTERVAL = 1  # seconds
 
 
 class TimerAgent(BaseAgent):
@@ -23,7 +23,7 @@ class TimerAgent(BaseAgent):
     """
 
     def __init__(self):
-        super().__init__("timer", f"{CHECK_INTERVAL}s interval + daily T-45 recalculation")
+        super().__init__("timer", f"{CHECK_INTERVAL}s interval + daily T-30 recalculation")
         self.t45_last_check: Optional[str] = None
 
     def _get_today_batches(self) -> Dict[Tuple[str, str], List[str]]:
@@ -41,18 +41,21 @@ class TimerAgent(BaseAgent):
             return {}
 
         today = datetime.now(IST)
-        target_iso = (today - timedelta(days=45)).strftime("%Y-%m-%d")
-        target_dmy = (today - timedelta(days=45)).strftime("%d/%m/%Y")
+        target_dt = (today - timedelta(days=30)).date()
 
         batches: Dict[Tuple[str, str], List[str]] = {}
         for tid, d in state.items():
             if d.get("mail_status"):
                 continue  # Skip already sent
             
-            txn_date = d.get("transaction_date")
-            if txn_date in (target_iso, target_dmy):
-                key = (d.get("distributor_id", "N/A"), d.get("retailer_id", "N/A"))
-                batches.setdefault(key, []).append(tid)
+            try:
+                txn_dt = datetime.strptime(d.get("transaction_date", ""), "%d/%m/%Y").date()
+                # Strict EXACT T-30 match based on physical system clock
+                if txn_dt == target_dt:
+                    key = (d.get("distributor_id", "N/A"), d.get("retailer_id", "N/A"))
+                    batches.setdefault(key, []).append(tid)
+            except Exception:
+                pass
 
         return batches
 
@@ -65,14 +68,16 @@ class TimerAgent(BaseAgent):
         if checkpoint.get("last_run_date") == today:
             return
 
-        self.log.info(f"Starting daily T-45 recalculation for {today}")
+        self.log.info(f"Starting daily T-30 recalculation for {today}")
 
         try:
             with open(STATE_FILE, "r+", encoding="utf-8") as f:
                 portalocker.lock(f, portalocker.LOCK_EX)
                 state = json.load(f)
                 
-                target_date = (datetime.now(IST) - timedelta(days=45)).strftime("%Y-%m-%d")
+                today_dt = datetime.now(IST)
+                target_date = (today_dt - timedelta(days=30)).strftime("%Y-%m-%d")
+                
                 for tid in state:
                     state[tid]["target_date"] = target_date
 
@@ -87,9 +92,9 @@ class TimerAgent(BaseAgent):
                 "target_date": target_date,
                 "timestamp": datetime.now(IST).isoformat(),
             })
-            self.log.action("T-45 recalculation completed", context=f"target={target_date}")
+            self.log.action("T-30 recalculation completed", context=f"target={target_date}")
         except Exception as e:
-            self.log.error(f"T-45 recalculation failed: {e}")
+            self.log.error(f"T-30 recalculation failed: {e}")
 
     async def _check_auto_trigger(self) -> None:
         """Verify if current time matches configured trigger and publish events."""
@@ -157,7 +162,7 @@ class TimerAgent(BaseAgent):
             try:
                 t0 = datetime.now(IST)
                 
-                # Midnight T-45 Recalculation
+                # Midnight T-30 Recalculation
                 current_date = t0.strftime("%Y-%m-%d")
                 if self.t45_last_check != current_date:
                     if t0.hour == 0 and t0.minute < 5:
